@@ -1,0 +1,11 @@
+# Fichiers générés
+build/
+Tests/sim
+Tests/sim_threads
+Tests/obj/
+Tests/out/
+*.dSYM/
+compile_commands.json
+.cache/
+__pycache__/
+.DS_Store

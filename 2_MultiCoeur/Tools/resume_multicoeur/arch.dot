@@ -1,0 +1,39 @@
+digraph G {
+  graph [rankdir=TB, fontname="DejaVu Sans", nodesep=0.3, ranksep=0.55, pad=0.15, dpi=220, newrank=true];
+  node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=11, penwidth=0.8, margin="0.15,0.08"];
+  edge [fontname="DejaVu Sans", fontsize=9.5, color="#444444", penwidth=1.0];
+
+  subgraph cluster_m4 {
+    label=<<B>Cortex-M4 — le JEU</B>   <FONT POINT-SIZE="9">200 MHz · Flash banque 2</FONT>>;
+    style="rounded,filled"; fillcolor="#F1F8EA"; color="#8DBF6A"; fontname="DejaVu Sans"; fontsize=12;
+    joy [label="Joystick\n+ WAKEUP", fillcolor="#E6E6E6"];
+    ctrl [label="Controller\npoll() toutes les 33 ms", fillcolor="#D5E8C4"];
+    game [label="Game : Pong, Space Invaders,\nPacman (modèle inchangé)", fillcolor="#D5E8C4"];
+    view [label="View (observateur)\npublish() → photo", fillcolor="#D5E8C4"];
+  }
+  subgraph cluster_sh {
+    label=<<B>Mémoire partagée</B>   <FONT POINT-SIZE="9">SRAM4 · 0x3800 0000</FONT>>;
+    style="rounded,filled"; fillcolor="#FFF8DC"; color="#D9B44A"; fontname="DejaVu Sans"; fontsize=12;
+    hsem [label="Sémaphore matériel\nHSEM n°1 = le verrou", fillcolor="#FFE9A8"];
+    scene [label="SharedScene\nversion + Scene (664 octets)", fillcolor="#FFE9A8"];
+  }
+  subgraph cluster_m7 {
+    label=<<B>Cortex-M7 — l'AFFICHAGE</B>   <FONT POINT-SIZE="9">400 MHz · Flash banque 1</FONT>>;
+    style="rounded,filled"; fillcolor="#E9F6F3"; color="#6DBFAE"; fontname="DejaVu Sans"; fontsize=12;
+    recv [label="ArcadeM7\nreceive() toutes les 16 ms", fillcolor="#BFE6DD"];
+    rend [label="Renderer\ndessine la Scene", fillcolor="#BFE6DD"];
+    buf [label="Canvas + double tampon\n(SDRAM, DMA2D, LTDC)", fillcolor="#BFE6DD"];
+    lcd [label="Écran\n800 × 480", fillcolor="#E6E6E6"];
+  }
+  { rank=same; joy; ctrl; game; view; }
+  { rank=same; hsem; scene; }
+  { rank=same; lcd; buf; rend; recv; }
+
+  joy -> ctrl [label="lit"];
+  ctrl -> game [label="moveLeft()…"];
+  game -> view [label="notifie", style=dashed];
+  hsem -> scene [style=dotted, arrowhead=none, label="protège"];
+  view -> scene [label=" 1. écrit (sous verrou)", color="#B8860B", fontcolor="#8B6508", penwidth=1.5];
+  scene -> recv [label=" 2. copie (sous verrou)", color="#B8860B", fontcolor="#8B6508", penwidth=1.5];
+  lcd -> buf -> rend -> recv [dir=back];
+}

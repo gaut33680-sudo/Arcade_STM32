@@ -1,0 +1,755 @@
+% Compte rendu : diagrammes de classes et de séquence du projet Arcade STM32
+% Compilation : pdflatex compte_rendu_architecture.tex  (deux fois, pour la table des matières)
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage[margin=2cm]{geometry}
+\usepackage{xcolor}
+\usepackage{booktabs,tabularx,array}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage[most]{tcolorbox}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{babel,arrows.meta,positioning,shapes.multipart,fit,backgrounds,calc}
+\usepackage{pgf-umlsd}
+\usepackage[hidelinks]{hyperref}
+
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+
+% ---------- couleurs ----------
+\definecolor{bleu}{HTML}{185FA5}
+\definecolor{violet}{HTML}{534AB7}
+\definecolor{vert}{HTML}{0F6E56}
+\definecolor{corail}{HTML}{993C1D}
+\definecolor{fondcode}{HTML}{F4F4F2}
+
+% ---------- encadré « choix d'architecture » ----------
+\newtcolorbox{choix}[1][]{colback=bleu!5,colframe=bleu,boxrule=0.6pt,arc=2pt,
+  left=6pt,right=6pt,top=4pt,bottom=4pt,fonttitle=\bfseries\small,
+  title={Choix d'architecture#1}}
+
+% ---------- code ----------
+\lstset{language=C++,basicstyle=\ttfamily\small,backgroundcolor=\color{fondcode},
+  keywordstyle=\color{violet}\bfseries,commentstyle=\color{vert}\itshape,
+  frame=none,xleftmargin=4pt,aboveskip=4pt,belowskip=4pt,columns=fullflexible,
+  showstringspaces=false}
+
+% ---------- styles UML (TikZ) ----------
+\tikzset{
+  classe/.style={draw=black!70,rectangle split,rectangle split parts=2,
+    rectangle split part fill={bleu!12,white},rectangle split part align={center,left},
+    font=\scriptsize,align=left,inner sep=2.5pt,minimum width=2.4cm,thin},
+  herite/.style={-{Triangle[open,length=6pt,width=6pt]},thin},
+  realise/.style={dashed,-{Triangle[open,length=6pt,width=6pt]},thin},
+  compo/.style={{Diamond[length=7pt,width=4.5pt]}-{Straight Barb[length=3pt]},thin},
+  assoc/.style={-{Straight Barb[length=4pt]},thin},
+  depend/.style={dashed,-{Straight Barb[length=4pt]},thin},
+  etiq/.style={font=\scriptsize\itshape,fill=white,inner sep=1pt},
+  zone/.style={draw=#1,dashed,rounded corners=4pt,inner sep=7pt,fill=#1!4},
+}
+\newcommand{\abst}[1]{\textit{#1}}           % classe ou méthode abstraite
+\newcommand{\st}[1]{\textbf{#1}}             % nom de classe
+\newcommand{\cc}[1]{\texttt{#1}}             % code dans le texte
+\newcommand{\depot}{https://github.com/gaut33680-sudo/Arcade_STM32}  % lien du dépôt GitHub
+
+\begin{document}
+
+% =====================================================================
+\begin{titlepage}
+\centering
+\vspace*{3cm}
+{\Large Master 1 ISE --- cours « L'approche objet »\par}
+\vspace{1.5cm}
+{\Huge\bfseries Arcade STM32\par}
+\vspace{0.4cm}
+{\Large Diagrammes de classes et de séquence,\\ et choix d'architecture\par}
+\vspace{1.2cm}
+{\large Pong, Space Invaders et Pacman en C++ sur STM32H747I-DISCO\\
+version de base, version multicœur, version FreeRTOS\par}
+\vfill
+{\large Gauthier Cazals\par}
+\vspace{0.3cm}
+{\large Novembre 2026\par}
+\vspace{0.3cm}
+{\normalsize Code source : \url{\depot}\par}
+\vspace{2cm}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% =====================================================================
+\section{Le projet en bref}
+
+Le projet porte en C++ les jeux d'arcade écrits en Java pendant le cours (Pong, Space Invaders,
+Pacman et leur menu) sur la carte STM32H747I-DISCO : un Cortex-M7 à 400\,MHz, un Cortex-M4
+à 200\,MHz, un écran de $800\times480$ et un joystick.
+
+Le \emph{modèle} (les jeux et leurs entités) est le même dans les trois versions. Ce qui change
+d'une version à l'autre, c'est \emph{qui exécute quoi, et à quel moment} :
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}lXX@{}}
+\toprule
+\textbf{Version} & \textbf{Idée} & \textbf{Ce qui remplace les threads Java} \\
+\midrule
+Base & Un seul cœur (M7), une boucle infinie qui appelle tout à tour de rôle
+     & Des échéances : chaque objet sait quand il doit agir \\
+Multicœur & Le M4 fait tourner le jeu, le M7 dessine
+     & Deux programmes, une scène partagée en mémoire \\
+FreeRTOS & Un seul cœur (M7), un noyau temps réel
+     & Une vraie tâche FreeRTOS par thread Java \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\paragraph{Lire les diagrammes.} Les diagrammes de classes sont simplifiés : seuls les attributs et
+méthodes utiles à la compréhension sont montrés (\cc{+} public, \cc{\#} protégé, \cc{-} privé,
+\abst{italique} = abstrait).
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize]
+  \foreach \y/\s/\t in {0/herite/{héritage (« est un »)},
+                        -0.55/realise/{réalisation d'une interface},
+                        -1.1/compo/{composition (« contient », même durée de vie)}}
+    { \draw[\s] (0,\y) -- (1.4,\y); \node[anchor=west] at (1.6,\y) {\t}; }
+  \foreach \y/\s/\t in {0/assoc/{association (« connaît »)},
+                        -0.55/depend/{dépendance (« utilise »)}}
+    { \draw[\s] (7,\y) -- (8.4,\y); \node[anchor=west] at (8.6,\y) {\t}; }
+\end{tikzpicture}
+\end{center}
+
+Dans les diagrammes de séquence, chaque colonne est un objet, le temps descend, une flèche pleine
+est un appel, une flèche pointillée un retour. Les cadres \textsf{loop} (boucle) et \textsf{opt}
+(condition) regroupent des messages.
+
+% =====================================================================
+\section{Ma démarche : c'est moi qui pilote, l'IA est un outil}
+
+J'ai utilisé une IA (Claude) comme assistant de programmation, de la même façon qu'on utilise
+un compilateur ou une documentation : elle exécute, mais les décisions restent les miennes.
+
+\begin{itemize}
+  \item \textbf{Les objectifs et les choix viennent de moi} : porter mon projet Java sur la carte,
+        faire trois architectures différentes (de base, multicœur, FreeRTOS), puis comparer leur
+        charge CPU. Chaque étape a commencé par une demande précise de ma part.
+  \item \textbf{Je vérifie tout ce qui est produit} : je compile chaque version et je lance les tests
+        sur mon ordinateur, un Mac à processeur ARM (puce Apple M2), avec le compilateur
+        \cc{arm-none-eabi-gcc} installé par Homebrew. Quand quelque chose ne marchait pas (compilateur ARM absent, tests bloqués
+        sur macOS), c'est moi qui l'ai constaté, qui l'ai signalé et qui ai validé la correction.
+  \item \textbf{Je comprends ce que je rends} : pour chaque partie (classes, traduction des
+        \emph{listeners} Java, threads, tâches FreeRTOS, mémoire partagée), j'ai demandé des
+        explications jusqu'à pouvoir les expliquer moi-même.
+  \item \textbf{Je garde la main sur le résultat} : c'est moi qui ai organisé le projet final,
+        choisi ce qui y figure, et qui le publie sur GitHub.
+\end{itemize}
+
+L'IA m'a fait gagner du temps sur l'écriture du code et de la documentation ; la conception,
+les choix d'architecture, les vérifications et la responsabilité du projet restent les miens.
+
+% =====================================================================
+\section{Pourquoi trois architectures ?}
+
+Les trois versions répondent à la même question : \emph{comment faire tourner plusieurs
+activités en même temps} (joystick, jeu, ennemis, missiles, dessin) sur un microcontrôleur,
+alors qu'en Java chaque activité avait son propre thread.
+
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\linewidth}{@{}>{\bfseries}p{2.4cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+Version & Pourquoi ce choix & Ce qu'elle montre \\
+\midrule
+Base & La solution la plus simple : une seule boucle qui fait tout, chacun son tour. & Ça marche, mais le processeur tourne en permanence et un seul cœur travaille. \\
+Multicœur & La carte a deux cœurs : le M4 fait le jeu, le M7 (plus rapide) fait le dessin. & Le travail est partagé, mais il faut faire communiquer deux programmes. \\
+FreeRTOS & Un vrai système temps réel : une tâche par activité, comme les threads Java. & Les tâches dorment quand elles n'ont rien à faire : le processeur est moins chargé. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Le modèle (les jeux) est exactement le même dans les trois versions : seule change la façon de
+l'exécuter. C'est ce qui permet de comparer les architectures entre elles.
+
+% =====================================================================
+\section{Le cœur commun : le modèle}
+
+\subsection{Les entités et le patron Observateur}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \node[classe] (obs) at (-6.2,0)
+    {\st{\guillemotleft interface\guillemotright\ Observer}
+     \nodepart{second} + \abst{update(Observable\&)} = 0};
+  \node[classe] (obl) at (0,0)
+    {\st{Observable}
+     \nodepart{second} - observers\_[2] : Observer*\\ + add(Observer*)\\ + notifyObserver()\\ + kind() : Kind};
+  \node[classe] (view) at (-6.2,-3)
+    {\st{View}
+     \nodepart{second} + update(Observable\&)\\ \emph{(suite selon la version)}};
+  \node[classe] (ent) at (-1.6,-3)
+    {\st{Entity}
+     \nodepart{second} \# x\_, y\_ : int\\ \# image\_ : const Image*\\ + move(dx, dy)\\ + collides(e) : bool\\ + kill()};
+  \node[classe] (game) at (2.4,-3)
+    {\st{\abst{Game}}
+     \nodepart{second} voir figure~\ref{fig:jeux}};
+  \node[classe] (maze) at (5.8,-3)
+    {\st{Maze}
+     \nodepart{second} grille, pastilles\\ (\cc{Kind::Decor})};
+  \node[classe] (spr) at (-5.4,-6)
+    {\st{Sprite} \nodepart{second} + moveLeft(), moveRight()};
+  \node[classe] (bul) at (-1.6,-6)
+    {\st{Bullet} \nodepart{second} + move(dx, dy) \emph{redéf.}};
+  \node[classe] (grid) at (2.4,-6)
+    {\st{GridEntity} \nodepart{second} déplacement case par case};
+  \node[classe] (pac) at (0.6,-8.4) {\st{Pacman} \nodepart{second} + moveUp(), moveDown()\dots};
+  \node[classe] (gho) at (4.2,-8.4) {\st{Ghost} \nodepart{second} direction aléatoire};
+
+  \draw[assoc] (obl.west) -- node[etiq,above]{0..2} (obs.east);
+  \draw[realise] (view.north) -- (obs.south);
+  \draw[herite] (ent.north) -- ++(0,0.6) -| ([xshift=-6mm]obl.south);
+  \draw[herite] (game.north) -- ++(0,0.6) -| ([xshift=6mm]obl.south);
+  \draw[herite] (maze.north) -- ++(0,0.8) -| ([xshift=12mm]obl.south);
+  \draw[depend] (ent.west) -- node[etiq,above]{notifie} (view.east|-ent.west);
+  \coordinate (b1) at ($(ent.south)+(0,-0.45)$);
+  \draw[thin] (spr.north) |- (b1) -| (grid.north);
+  \draw[thin] (bul.north) -- (bul.north|-b1);
+  \draw[herite] (b1) -- (ent.south);
+  \coordinate (b2) at ($(grid.south)+(0,-0.45)$);
+  \draw[thin] (pac.north) |- (b2) -| (gho.north);
+  \draw[herite] (b2) -- (grid.south);
+\end{tikzpicture}
+\caption{Entités du jeu et patron Observateur.}
+\label{fig:entites}
+\end{figure}
+
+\begin{itemize}
+  \item \st{Observable} et \st{Observer} remplacent \cc{java.util.Observable}. Quand une entité bouge,
+        \cc{move()} appelle \cc{notifyObserver()}, qui appelle \cc{View::update()} : la vue est prévenue
+        sans que le modèle connaisse la vue.
+  \item \cc{Kind} (\cc{Entity}, \cc{Game}, \cc{Decor}) dit à la vue \emph{quel genre} d'objet a changé,
+        sans avoir besoin de \cc{dynamic\_cast}.
+  \item \st{Entity} a une position et une image ; \st{Sprite} ajoute les déplacements du joueur,
+        \st{Bullet} redéfinit \cc{move()} (un missile meurt en sortant de l'écran),
+        \st{GridEntity} se déplace sur la grille du labyrinthe.
+\end{itemize}
+
+\subsection{Les jeux, la fabrique et le contrôleur}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \node[classe] (ctrl) at (-5.4,1.9)
+    {\st{Controller}
+     \nodepart{second} - game\_ : Game*\\ + poll(now)\\ + showMenu()\\ - newGame(type)};
+  \node[classe] (fact) at (-5.4,-1)
+    {\st{GameFactory}
+     \nodepart{second} - storage\_[taille max]\\ + createGame(type) : Game\&\\ + release()};
+  \node[classe] (game) at (0.2,0.6)
+    {\st{\abst{Game}}
+     \nodepart{second} \# state\_, score\_, lives\_\\ + moveLeft(), moveRight(), \dots, action()\\
+      + start(), stop(), togglePlayPause()\\ \# \abst{tick()} = 0\\ \# resetRound()};
+  \node[classe] (pong) at (-4.6,-4)
+    {\st{Pong} \nodepart{second} - ball\_ : Entity\\ - paddle\_ : Sprite\\ \# tick()};
+  \node[classe] (si) at (0.2,-4)
+    {\st{Spaceinvaders} \nodepart{second} - sprite\_ : Sprite\\ - enemies\_ : Invaders\\ - pool\_ : Pool<Bullet,16>\\ + action() \emph{(tirer)}\\ \# tick()};
+  \node[classe] (pm) at (5,-4)
+    {\st{PacmanGame} \nodepart{second} - maze\_ : Maze\\ - pacman\_ : Pacman\\ - enemies\_ : Ghosts\\ \# tick()};
+  \node[classe] (inv) at (0.2,-7.2) {\st{Invaders} \nodepart{second} \# move() : bloc qui descend};
+  \node[classe] (gh) at (5,-7.2) {\st{Ghosts} \nodepart{second} \# move() : un pas par fantôme};
+  \node[classe] (en) at (2.6,-9.7)
+    {\st{\abst{Enemies<T, N>}} \nodepart{second} \# sprites\_ : FixedList<T, N>\\ \# \abst{move()} = 0\\ \# period()};
+
+  \draw[compo] (ctrl.south) -- (fact.north);
+  \draw[assoc] (ctrl.east) -- node[etiq,above]{0..1} (game.west|-ctrl.east);
+  \draw[depend] (fact.east) -- node[etiq,below]{crée} (game.west|-fact.east);
+  \coordinate (b3) at ($(si.north)+(0,0.6)$);
+  \draw[thin] (pong.north) |- (b3) -| (pm.north);
+  \draw[thin] (si.north) -- (b3);
+  \draw[herite] (b3) -- (game.south);
+  \draw[compo] (si.south) -- (inv.north);
+  \draw[compo] (pm.south) -- (gh.north);
+  \coordinate (b4) at ($(en.north)+(0,0.5)$);
+  \draw[thin] (inv.south) |- (b4) -| (gh.south);
+  \draw[herite] (b4) -- (en.north);
+\end{tikzpicture}
+\caption{Les jeux : classe abstraite \st{Game}, fabrique et contrôleur.}
+\label{fig:jeux}
+\end{figure}
+
+\begin{itemize}
+  \item \st{Game} est \textbf{abstraite} : elle gère l'état (prêt, en jeu, pause, perdu, gagné), le score
+        et les vies, et laisse chaque jeu écrire \cc{tick()}, un pas de jeu. C'est le patron
+        \emph{méthode patron} (Template Method) : la boucle est écrite une fois dans \st{Game}.
+  \item Les commandes \cc{moveLeft()}, \cc{action()}\dots{} sont virtuelles et \emph{vides par défaut} :
+        Pong n'a pas besoin de \cc{moveUp()}, il ne la redéfinit pas.
+  \item \st{Enemies<T,N>} est un \textbf{template} : le même code gère un bloc d'envahisseurs
+        (\st{Invaders}) ou de fantômes (\st{Ghosts}). Il remplace la classe générique Java \cc{Enemies<T>}.
+  \item \st{GameFactory} est une \textbf{fabrique} : le contrôleur demande « un Pacman » sans connaître
+        son constructeur.
+  \item \st{Controller} lit le joystick et le traduit en appels sur le jeu (ou sur le menu).
+\end{itemize}
+
+\begin{choix}[ communs aux trois versions]
+\begin{itemize}[leftmargin=12pt]
+  \item \textbf{MVC} : le modèle (\st{Game}, entités) ne connaît ni l'écran ni le joystick. C'est ce
+        qui permet de garder le même modèle dans les trois versions.
+  \item \textbf{Aucune allocation dynamique} (\cc{new}, \cc{malloc}) : la fabrique construit le jeu dans
+        un tampon statique dimensionné pour le plus gros des trois jeux (\cc{new} de placement), les
+        missiles viennent d'une réserve (\st{Pool}) et les listes ont une taille fixe (\st{FixedList}).
+        La mémoire utilisée est connue à la compilation et ne peut pas se fragmenter.
+  \item \textbf{Couche plateforme} (\cc{namespace platform}) : écran, joystick, temps. Elle existe en version
+        carte et en version PC, ce qui permet de tester tout le jeu sur PC.
+\end{itemize}
+\end{choix}
+
+% =====================================================================
+\section{Version de base : la superboucle}
+
+\subsection{Diagramme de classes}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \node[classe] (arc) at (0,0)
+    {\st{Arcade}
+     \nodepart{second} - nextInputMs\_, nextFrameMs\_\\ + init()\\ + step(now)};
+  \node[classe] (view) at (-4.5,-2.6)
+    {\st{View}
+     \nodepart{second} - table\_ : FixedList<Entity>\\ - dirty\_ : bool\\ + update(o)\\ + needsRedraw()\\ + render(Canvas\&)};
+  \node[classe] (ctrl) at (4.5,-2.6)
+    {\st{Controller} \nodepart{second} + poll(now)\\ voir figure~\ref{fig:jeux}};
+  \node[classe] (game) at (4.5,-5.4) {\st{\abst{Game}} \nodepart{second} + step(now)};
+  \node[classe] (can) at (-4.5,-5.4) {\st{Canvas} \nodepart{second} dessine dans l'image d'écran};
+  \node[classe] (plat) at (0,-5.4) {\st{\guillemotleft namespace\guillemotright\ platform}
+     \nodepart{second} millis(), inputRead()\\ displayBeginFrame()\dots};
+
+  \draw[compo] (arc.south west) -- (view.north);
+  \draw[compo] (arc.south east) -- (ctrl.north);
+  \draw[assoc] (ctrl.west) -- node[etiq,above]{view\_} (view.east);
+  \draw[assoc] (ctrl.south) -- node[etiq,right]{0..1} (game.north);
+  \draw[depend] (view.south) -- (can.north);
+  \draw[depend] (arc.south) -- (plat.north);
+\end{tikzpicture}
+\caption{Version de base : \st{Arcade} regroupe la vue et le contrôleur.}
+\end{figure}
+
+\subsection{Diagramme de séquence : un tour de boucle}
+
+Le programme principal est une boucle infinie : \cc{for(;;) arcade.step(platform::millis());}.
+À chaque tour, \st{Arcade} regarde quelles échéances sont atteintes.
+
+\begin{figure}[H]
+\centering
+\resizebox{0.92\linewidth}{!}{%
+\begin{sequencediagram}
+  \newthread[gray!15]{m}{:main}
+  \newinst[0.8]{a}{:Arcade}
+  \newinst[1.2]{c}{:Controller}
+  \newinst[1.2]{g}{:Game}
+  \newinst[1.6]{e}{:Entity}
+  \newinst[1.2]{v}{:View}
+  \begin{sdblock}{loop}{pour toujours}
+    \begin{call}{m}{step(now)}{a}{}
+      \begin{sdblock}{opt}{toutes les 33 ms}
+        \begin{call}{a}{poll(now)}{c}{}
+          \begin{call}{c}{moveLeft()}{g}{}
+          \end{call}
+        \end{call}
+      \end{sdblock}
+      \begin{call}{a}{step(now)}{g}{}
+        \begin{sdblock}{opt}{période du jeu écoulée}
+          \begin{callself}{g}{tick()}{}
+            \begin{call}{g}{move(dx, dy)}{e}{}
+              \begin{call}{e}{update(e)}{v}{}
+              \end{call}
+            \end{call}
+          \end{callself}
+        \end{sdblock}
+      \end{call}
+      \begin{sdblock}{opt}{toutes les 16 ms et image changée}
+        \begin{call}{a}{render(canvas)}{v}{}
+        \end{call}
+      \end{sdblock}
+    \end{call}
+  \end{sdblock}
+\end{sequencediagram}}
+\caption{Un tour de la superboucle : entrées, pas de jeu, affichage.}
+\label{seq:base}
+\end{figure}
+
+Les périodes de chaque jeu viennent du code Java : Pong 10\,ms, Space Invaders 15\,ms (missiles 10\,ms,
+envahisseurs 100\,ms au départ puis de plus en plus vite), Pacman 36\,ms (fantômes 48\,ms).
+\cc{View::update()} ne dessine rien : elle note seulement que l'image a changé (\cc{dirty\_}).
+Le dessin est fait une seule fois, au prochain affichage.
+
+\subsection{Diagramme de séquence : lancer une partie}
+
+\begin{figure}[H]
+\centering
+\resizebox{0.8\linewidth}{!}{%
+\begin{sequencediagram}
+  \newthread[gray!15]{a}{:Arcade}
+  \newinst[1.6]{c}{:Controller}
+  \newinst[1.8]{v}{:View}
+  \newinst[1.4]{f}{:GameFactory}
+  \newinst[3.2]{g}{:Spaceinvaders}
+  \begin{call}{a}{poll(now)}{c}{}
+    \begin{call}{c}{getTypeGame()}{v}{SpaceInvaders}
+    \end{call}
+    \begin{call}{c}{createGame(type)}{f}{game}
+      \begin{call}{f}{new (storage\_) Spaceinvaders()}{g}{}
+      \end{call}
+    \end{call}
+    \begin{call}{c}{setGame(game)}{v}{}
+    \end{call}
+    \begin{call}{c}{start(now)}{g}{}
+    \end{call}
+  \end{call}
+\end{sequencediagram}}
+\caption{Appui sur SEL au menu : la fabrique construit le jeu, la vue s'y abonne.}
+\end{figure}
+
+\begin{choix}[ : superboucle coopérative]
+\begin{itemize}[leftmargin=12pt]
+  \item \textbf{Chaque thread Java devient une méthode \cc{step(now)}.} Au lieu de dormir avec
+        \cc{Thread.sleep()}, chaque objet retient sa prochaine échéance (\cc{nextTickMs\_}) et ne fait
+        rien tant qu'elle n'est pas atteinte.
+  \item \textbf{Pas de verrou} : tout s'exécute l'un après l'autre, deux objets ne peuvent jamais
+        modifier le modèle en même temps. Les \cc{synchronized} Java disparaissent.
+  \item \textbf{Limites} : une seule chose à la fois, donc un traitement long (un dessin complet,
+        par exemple) retarde tous les autres ; un seul des deux cœurs est utilisé.
+\end{itemize}
+\end{choix}
+
+% =====================================================================
+\section{Version multicœur : le M4 joue, le M7 dessine}
+
+\subsection{Diagramme de classes}
+
+Il y a maintenant \textbf{deux programmes}, un par cœur, qui ne partagent que la scène.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  % Cortex-M4
+  \node[classe] (a4) at (-5,0)
+    {\st{ArcadeM4} \nodepart{second} - scene\_ : Scene\\ + step(now)\\ - publish()};
+  \node[classe] (ctrl) at (-6.3,-2.7) {\st{Controller} \nodepart{second} + poll(now)};
+  \node[classe] (view) at (-3.7,-2.7)
+    {\st{View} \nodepart{second} + update(o)\\ + needsPublish()\\ + publish(Scene\&)};
+  \node[classe] (game) at (-6.3,-4.9) {\st{\abst{Game}} \nodepart{second} + step(now)};
+  % mémoire partagée
+  \node[classe] (sh) at (0,-0.4)
+    {\st{SharedScene} \nodepart{second} + version : uint32\\ + scene : Scene};
+  \node[classe] (sc) at (0,-3)
+    {\st{Scene} (664 octets) \nodepart{second} menu, état, score, vies\\ sprites[40] : SceneSprite\\ maze[21][19]};
+  \node[classe] (ipc) at (0,-5.4)
+    {\st{\guillemotleft namespace\guillemotright\ ipc} \nodepart{second} + lock(), unlock()\\ + shared() : SharedScene\&};
+  % Cortex-M7
+  \node[classe] (a7) at (5,0)
+    {\st{ArcadeM7} \nodepart{second} - scene\_ : Scene\\ - lastVersion\_\\ + step(now)\\ + receive() : bool};
+  \node[classe] (rend) at (5,-2.9)
+    {\st{Renderer} \nodepart{second} + render(Scene, Canvas\&)\\ - paintMaze(\dots)};
+  \node[classe] (it) at (5,-5.2)
+    {\st{ImageTable} \nodepart{second} + indexOf(image)\\ + imageAt(index)};
+
+  \begin{scope}[on background layer]
+    \node[zone=violet,fit=(a4)(ctrl)(view)(game),label={[font=\scriptsize\bfseries,violet]above:Cortex-M4 : modèle + contrôleur}] {};
+    \node[zone=vert,fit=(sh)(sc)(ipc),label={[font=\scriptsize\bfseries,vert]above:SRAM4 partagée}] {};
+    \node[zone=corail,fit=(a7)(rend)(it),label={[font=\scriptsize\bfseries,corail]above:Cortex-M7 : affichage}] {};
+  \end{scope}
+
+  \draw[compo] (a4.south) -- ++(0,-0.4) -| (ctrl.north);
+  \draw[compo] (a4.south) -- ++(0,-0.4) -| (view.north);
+  \draw[assoc] (ctrl.south) -- (game.north);
+  \draw[compo] (sh.south) -- (sc.north);
+  \draw[depend] (a4.east) -- node[etiq,above]{écrit} (sh.west);
+  \draw[depend] (a7.west) -- node[etiq,above]{lit} (sh.east);
+  \draw[compo] (a7.south) -- (rend.north);
+  \draw[depend] (rend.south) -- (it.north);
+  \draw[depend] (view.south) |- (ipc.west);
+\end{tikzpicture}
+\caption{Version multicœur : deux programmes reliés par une scène partagée.}
+\end{figure}
+
+Le point clé est le découpage de l'ancienne \st{View} en deux classes :
+\begin{itemize}
+  \item \st{View} (sur le M4) reste l'observateur du modèle, mais au lieu de dessiner, elle remplit une
+        \st{Scene} avec \cc{publish()} : une « photo » de ce qu'il faut afficher ;
+  \item \st{Renderer} (sur le M7) dessine une \st{Scene} à l'écran. Il ne connaît pas les jeux.
+\end{itemize}
+
+\subsection{Diagramme de séquence : échange d'une scène}
+
+\begin{figure}[H]
+\centering
+\resizebox{0.95\linewidth}{!}{%
+\begin{sequencediagram}
+  \newthread[violet!20]{m4}{:ArcadeM4}
+  \newinst[0.7]{v}{:View}
+  \newinst[1.1]{h}{:HSEM (verrou)}
+  \newinst[1.1]{s}{:SharedScene}
+  \newinst[1.1]{r}{:Renderer}
+  \newthread[corail!20]{m7}{:ArcadeM7}
+  \begin{sdblock}{loop}{Cortex-M4, en continu}
+    \begin{callself}{m4}{poll(), game.step()}{}
+    \end{callself}
+    \begin{sdblock}{opt}{needsPublish()}
+      \begin{call}{m4}{publish(scene\_)}{v}{}
+      \end{call}
+      \begin{call}{m4}{lock()}{h}{}
+      \end{call}
+      \begin{call}{m4}{scene = scene\_ ; version++}{s}{}
+      \end{call}
+      \begin{call}{m4}{unlock()}{h}{}
+      \end{call}
+    \end{sdblock}
+  \end{sdblock}
+  \begin{sdblock}{loop}{Cortex-M7, toutes les 16 ms}
+    \begin{call}{m7}{lock()}{h}{}
+    \end{call}
+    \begin{call}{m7}{version != lastVersion ?}{s}{scene}
+    \end{call}
+    \begin{call}{m7}{unlock()}{h}{}
+    \end{call}
+    \begin{call}{m7}{render(scene, canvas)}{r}{}
+    \end{call}
+  \end{sdblock}
+\end{sequencediagram}}
+\caption{Le M4 publie la scène, le M7 la récupère puis la dessine hors verrou.}
+\end{figure}
+
+En réalité les deux boucles tournent \emph{en même temps}, une sur chaque cœur ; le diagramme les
+montre l'une après l'autre pour la lisibilité. Le verrou n'est tenu que le temps de copier
+668 octets : le dessin, qui est long, se fait sur la copie locale du M7, sans verrou.
+
+\begin{choix}[ : deux cœurs, une scène partagée]
+\begin{itemize}[leftmargin=12pt]
+  \item \textbf{Répartition} : le jeu demande peu de calcul, il va sur le M4 (200\,MHz) ; le dessin de
+        $800\times480$ pixels est le travail le plus lourd, il va sur le M7 (400\,MHz). Le dessin ne
+        ralentit plus jamais le jeu.
+  \item \textbf{On échange une photo, pas des objets} : les deux cœurs sont deux programmes compilés à
+        part, un pointeur vers un objet du M4 n'a aucun sens pour le M7. La \st{Scene} est une simple
+        structure de taille fixe, et les images y sont désignées par un \emph{numéro}
+        (\st{ImageTable}) et non par une adresse.
+  \item \textbf{Synchronisation matérielle} : le sémaphore matériel HSEM sert de verrou entre les cœurs,
+        et un numéro de version dit au M7 s'il y a une nouvelle scène.
+  \item \textbf{Mémoire partagée non cacheable} : la scène est placée en SRAM4, à la même adresse dans les
+        deux programmes (section \cc{.shared} de l'éditeur de liens), et le MPU interdit le cache sur
+        cette zone. Sans cela, le M7 pourrait lire une vieille copie gardée dans son cache.
+  \item \textbf{Limites} : deux programmes à compiler et à flasher, une image de retard possible entre le
+        jeu et l'écran, et des bogues de concurrence plus difficiles à trouver.
+\end{itemize}
+\end{choix}
+
+% =====================================================================
+\section{Version FreeRTOS : une tâche par thread Java}
+
+\subsection{Diagramme de classes}
+
+On revient à un seul cœur (le M7), mais avec le noyau temps réel FreeRTOS : chaque thread Java
+redevient une vraie tâche, avec sa pile, sa priorité et sa période.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \node[classe] (task) at (0,0)
+    {\st{\abst{Task}}
+     \nodepart{second} - handle\_ : TaskHandle\_t\\ - tcb\_ : StaticTask\_t\\ - stack\_[768] : StackType\_t\\
+      + startTask(nom, priorité)\\ + stopTask()\\ \# \abst{run()} = 0\\ \# sleepUntil(wake, ms)};
+  \node[classe] (in) at (-6.6,-4) {\st{Arcade\string:\string:}\\\st{InputTask} \nodepart{second} priorité 3, 33 ms};
+  \node[classe] (rd) at (-3.3,-4) {\st{Arcade\string:\string:}\\\st{RenderTask} \nodepart{second} priorité 1, 16 ms};
+  \node[classe] (game) at (0,-4) {\st{\abst{Game}} \nodepart{second} tâche « jeu », prio.\ 2\\ \guillemotleft private\guillemotright, + Observable};
+  \node[classe] (en) at (3.3,-4) {\st{\abst{Enemies<T,N>}} \nodepart{second} « ennemis », prio.\ 2\\ \guillemotleft private\guillemotright};
+  \node[classe] (bt) at (6.6,-4) {\st{Spaceinvaders\string:\string:}\\\st{BulletsTask} \nodepart{second} « missiles », prio.\ 2};
+  \node[classe] (lock) at (-3.3,-6.6)
+    {\st{ModelLock} \nodepart{second} + \underline{init()}, \underline{take()}, \underline{give()}};
+  \node[classe] (sync) at (1.6,-6.6)
+    {\st{Synchronized} \nodepart{second} + Synchronized() : take()\\ + \textasciitilde Synchronized() : give()};
+
+  \coordinate (b5) at ($(task.south)+(0,-0.7)$);
+  \draw[thin] (in.north) |- (b5) -| (bt.north);
+  \foreach \n in {rd,game,en} \draw[thin] (\n.north) -- (\n.north|-b5);
+  \draw[herite] (b5) -- (task.south);
+  \draw[depend] (sync.west) -- node[etiq,above]{appelle} (lock.east);
+\end{tikzpicture}
+\caption{Version FreeRTOS : une classe \st{Task} abstraite, une sous-classe par activité. \st{Game} hérite aussi de \st{Observable}.}
+\end{figure}
+
+Toutes les tâches suivent le même modèle de \cc{run()}, ici celui de la tâche « jeu » :
+
+\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}
+void Game::run() {
+    TickType_t wake = xTaskGetTickCount();
+    for (;;) {
+        sleepUntil(wake, period_);    // vTaskDelayUntil : periode exacte, sans derive
+        Synchronized lock;            // = synchronized(lock) en Java
+        if (state_ == GameState::Play) tick();
+    }                                 // fin du bloc : le verrou est rendu
+}
+\end{lstlisting}
+\end{minipage}
+
+\begin{center}
+\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Tâche} & \textbf{Priorité} & \textbf{Période} & \textbf{Existe\dots} \\
+\midrule
+joystick (\st{InputTask}) & 3 & 33 ms & toujours \\
+jeu (\st{Game}) & 2 & 10 / 15 / 36 ms & pendant une partie \\
+ennemis / fantômes (\st{Enemies}) & 2 & 100 ms et moins / 48 ms & Space Invaders, Pacman \\
+missiles (\st{BulletsTask}) & 2 & 10 ms & Space Invaders \\
+dessin (\st{RenderTask}) & 1 & 16 ms & toujours \\
+IDLE (FreeRTOS) & 0 & --- & toujours \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Diagramme de séquence : les tâches et le verrou}
+
+\begin{figure}[H]
+\centering
+\resizebox{0.95\linewidth}{!}{%
+\begin{sequencediagram}
+  \newthread[gray!25]{in}{:InputTask (3)}
+  \newinst[1]{c}{:Controller}
+  \newinst[1]{l}{:ModelLock}
+  \newthread[violet!20]{g}{:tâche jeu (2)}
+  \newinst[1.2]{v}{:View}
+  \newthread[corail!20]{r}{:RenderTask (1)}
+  \newinst[2]{re}{:Renderer}
+  \begin{sdblock}{loop}{toutes les 33 ms}
+    \begin{call}{in}{take()}{l}{}
+    \end{call}
+    \begin{call}{in}{poll(now)}{c}{}
+    \end{call}
+    \begin{call}{in}{give()}{l}{}
+    \end{call}
+  \end{sdblock}
+  \begin{sdblock}{loop}{toutes les 15 ms (Space Invaders)}
+    \begin{call}{g}{take()}{l}{}
+    \end{call}
+    \begin{callself}{g}{tick()}{}
+      \begin{call}{g}{update(entité)}{v}{}
+      \end{call}
+    \end{callself}
+    \begin{call}{g}{give()}{l}{}
+    \end{call}
+  \end{sdblock}
+  \begin{sdblock}{loop}{toutes les 16 ms}
+    \begin{call}{r}{take()}{l}{}
+    \end{call}
+    \begin{call}{r}{publish(scene\_)}{v}{}
+    \end{call}
+    \begin{call}{r}{give()}{l}{}
+    \end{call}
+    \begin{call}{r}{render(scene\_, canvas)}{re}{}
+    \end{call}
+  \end{sdblock}
+\end{sequencediagram}}
+\caption{Trois tâches indépendantes, protégées par un seul mutex.}
+\end{figure}
+
+Comme pour le multicœur, les trois boucles vivent en parallèle : c'est l'ordonnanceur de FreeRTOS
+qui choisit, à chaque instant, la tâche prête la plus prioritaire. Quand une partie démarre,
+\cc{Controller::newGame()} appelle \cc{game->start()}, qui crée les tâches du jeu avec
+\cc{xTaskCreateStatic()} ; au retour au menu, \cc{stop()} les supprime avec \cc{vTaskDelete()}.
+
+\begin{choix}[ : un noyau temps réel]
+\begin{itemize}[leftmargin=12pt]
+  \item \textbf{Fidélité au Java} : un thread Java = une tâche FreeRTOS, une méthode \cc{run()} = une
+        boucle \cc{for(;;)}, un \cc{synchronized} = un objet \st{Synchronized}. La structure du code
+        Java se retrouve presque telle quelle.
+  \item \textbf{Classe \st{Task} abstraite} : elle cache l'API C de FreeRTOS. Chaque activité hérite de
+        \st{Task} et écrit seulement \cc{run()}. L'héritage est \emph{privé} pour \st{Game} et
+        \st{Enemies} : un jeu \emph{utilise} une tâche, il n'en \emph{est} pas une pour le reste du
+        programme (personne ne peut appeler \cc{stopTask()} sur un jeu de l'extérieur).
+  \item \textbf{Priorités} : joystick (3) > jeu (2) > dessin (1). Les commandes du joueur passent avant
+        tout ; si le dessin prend du retard, on saute une image, mais le jeu garde son rythme.
+  \item \textbf{Un seul mutex, avec héritage de priorité} : il évite qu'une tâche lise le modèle pendant
+        qu'une autre le modifie, et empêche l'inversion de priorité. Le verrou est pris par un objet
+        RAII (\st{Synchronized}) : il est rendu automatiquement à la fin du bloc, même en cas de
+        \cc{return} ou \cc{continue}.
+  \item \textbf{Réutilisation du multicœur} : la tâche de dessin prend la photo (\st{Scene}) sous verrou,
+        puis dessine sans verrou avec \st{Renderer}. Le long dessin ne bloque donc pas le jeu.
+  \item \textbf{Allocation statique} : la pile (3\,Ko) et le descripteur de chaque tâche sont dans
+        l'objet \st{Task}. FreeRTOS est configuré sans \cc{malloc}.
+  \item \textbf{Limites} : le noyau ajoute du code et de la mémoire (environ 3\,Ko par tâche), et le M4
+        reste inutilisé.
+\end{itemize}
+\end{choix}
+
+% =====================================================================
+\section{Comparaison de la charge CPU}
+
+La charge CPU est la part du temps pendant laquelle le processeur travaille vraiment.
+C'est un bon moyen de comparer les trois architectures, qui font exactement le même travail :
+
+$$\text{charge} = \frac{\text{temps passé à travailler}}{\text{temps écoulé}} \times 100\ \%$$
+
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\linewidth}{@{}>{\bfseries}p{2.4cm}>{\bfseries}p{2.2cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Version & Charge CPU & Explication \\
+\midrule
+Base & \textcolor{corail}{Élevée} & La boucle principale ne s'arrête jamais : même quand il n'y a rien à faire, elle tourne pour surveiller l'heure. Tout (jeu et dessin) est sur un seul cœur. \\
+Multicœur & \textcolor{bleu}{Moyenne} & Le travail est réparti sur deux cœurs : le M7 dessine, le M4 fait le jeu. Chaque cœur est donc moins chargé. \\
+FreeRTOS & \textcolor{vert}{Faible} & Chaque tâche dort jusqu'à sa prochaine échéance. Quand aucune tâche n'a de travail, le processeur est libre (tâche IDLE). \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\textbf{Conclusion de la mesure :} la version FreeRTOS est celle qui utilise le moins le processeur,
+car elle ne travaille que lorsque c'est nécessaire. La version de base est la plus coûteuse, car
+elle surveille le temps en continu. La version multicœur se situe entre les deux : elle ne réduit
+pas le travail total, mais le partage entre deux processeurs.
+
+% =====================================================================
+\section{Comparaison et conclusion}
+
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\linewidth}{@{}>{\bfseries\raggedright\arraybackslash}p{2.7cm}*{3}{>{\raggedright\arraybackslash}X}@{}}
+\toprule
+ & \textbf{Base} & \textbf{Multicœur} & \textbf{FreeRTOS} \\
+\midrule
+Cœurs & M7 & M4 (jeu) + M7 (dessin) & M7 \\
+Qui décide quoi exécuter & la boucle \cc{for(;;)}, par échéances & chaque cœur a sa boucle & l'ordonnanceur, par priorités \\
+Synchronisation & aucune (tout est séquentiel) & HSEM + numéro de version & mutex FreeRTOS \\
+Lien vue / dessin & \st{View} dessine elle-même & \st{View} $\rightarrow$ \st{Scene} $\rightarrow$ \st{Renderer} & \st{View} $\rightarrow$ \st{Scene} $\rightarrow$ \st{Renderer} \\
+Point fort & simple, prévisible & dessin et jeu vraiment en parallèle & proche du Java, priorités garanties \\
+Point faible & une tâche lente retarde tout & deux programmes, mémoire partagée à gérer & surcoût du noyau, M4 inutilisé \\
+Charge CPU & élevée & moyenne & la plus faible \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Les trois versions partagent exactement les mêmes classes de modèle (\st{Game}, \st{Pong},
+\st{Spaceinvaders}, \st{PacmanGame}, \st{Entity}\dots). Seules les classes qui \emph{font tourner}
+le modèle changent : \st{Arcade} dans la version de base, \st{ArcadeM4}/\st{ArcadeM7} dans la
+version multicœur, \st{Task} et ses sous-classes dans la version FreeRTOS.
+
+C'est la principale leçon du projet : en séparant proprement le modèle, la vue et le contrôleur
+(MVC), et en faisant communiquer le modèle avec la vue par le patron Observateur, on peut changer
+complètement la façon d'exécuter le programme --- une boucle, deux cœurs, ou un noyau temps
+réel --- sans réécrire les jeux.
+
+Le code source complet (trois versions, \cc{Makefile}, tests et fichiers \cc{.hex} prêts à flasher)
+est disponible sur GitHub : \url{\depot}.
+Les trois firmwares ont été compilés sur mon Mac (processeur ARM, puce Apple M2).
+
+\end{document}

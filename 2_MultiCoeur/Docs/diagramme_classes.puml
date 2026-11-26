@@ -1,0 +1,338 @@
+@startuml
+' Diagramme de classes - Arcade (Pong, Space Invaders, Pacman) sur STM32H747I-DISCO, version double coeur
+' Généré par Tools/class_diagram.py
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+hide empty members
+
+package "Commun aux 3 jeux" #EEF3FB {
+  interface "Observer" as Observer {
+    {abstract} + update(objet : Observable&)
+  }
+  abstract class "Observable" as Observable {
+    - observers_ : Observer*[2]
+    - kind_ : Kind
+    + add(o : Observer*)
+    + remove(o : Observer*)
+    + notifyObserver()
+    + kind() : Kind
+  }
+  class "Entity" as Entity {
+    # x_, y_ : int
+    # image_ : const Image*
+    # alive_ : bool
+    + getX(), getY(), sizeX(), sizeY()
+    + isAlive() : bool
+    + kill()
+    + move(dx, dy) {virtual}
+    + collides(e : Entity&, margin) : bool
+  }
+  class "Sprite" as Sprite {
+    + STEP = 10
+    - maxPositionX_ : int
+    + moveLeft()
+    + moveRight()
+  }
+  abstract class "GridEntity" as GridEntity {
+    # startX_, startY_ : int
+    # dx_, dy_ : int
+    {abstract} + step(maze : Maze&)
+    + reset() {virtual}
+    # aligned() : bool
+    # col(), row() : int
+  }
+  abstract class "Game" as Game {
+    # state_ : GameState
+    # score_, lives_ : int
+    - width_, height_, period_ : int
+    - subjects_ : FixedList<Observable, 40>
+    + start(nowMs), step(nowMs), stop()
+    + moveLeft(), moveRight(), moveUp(), moveDown()
+    + action()
+    + togglePlayPause()
+    + getBackgroundColor() : uint32
+    + enemiesMoved()
+    + attach(o), detach(o), refresh()
+    {abstract} # tick()
+    # resetRound(), onStep(nowMs)
+    # loseLife(), win(), addScore(n)
+    # track(s), untrack(s)
+  }
+  abstract class "Enemies<T, N>" as Enemies_T__N_ {
+    # game_ : Game&
+    # sprites_ : FixedList<T, N>
+    # alive_ : bool
+    - speed_ : int
+    + start(nowMs), step(nowMs)
+    + getList() : FixedList<T, N>&
+    + kill()
+    + reset() {virtual}
+    # period() : int {virtual}
+    {abstract} # move()
+    # create(args...) : T*
+  }
+  enum "GameState" as GameState {
+    Ready
+    Play
+    Pause
+    Lost
+    Win
+  }
+  enum "TypeGame" as TypeGame {
+    Pong
+    SpaceInvaders
+    Pacman
+  }
+  class "GameFactory" as GameFactory {
+    - storage_ : octets[taille du plus gros jeu]
+    - current_ : Game*
+    + createGame(type : TypeGame) : Game&
+    + release()
+  }
+  class "FixedList<T, N>" as FixedList_T__N_ {
+    - items_ : T*[N]
+    - size_ : int
+    + add(item), remove(item), contains(item)
+    + size() : int
+  }
+  class "Pool<T, N>" as Pool_T__N_ {
+    - storage_ : octets[N][sizeof(T)]
+    - used_ : bool[N]
+    + create(args...) : T*
+    + destroy(obj : T*)
+  }
+  class "Random" as Random <<singleton>> {
+    - state_ : uint32
+    + instance() : Random& {static}
+    + nextInt(n) : int
+    + mix(entropy)
+  }
+}
+
+package "Modèle-Vue-Contrôleur — Cortex-M4" #F3F8EC {
+  class "View" as View {
+    - table_ : FixedList<const Entity, 40>
+    - current_ : const Game*
+    - decor_ : const Maze*
+    - selected_ : int
+    - dirty_ : bool
+    + update(objet : Observable&)
+    + showMenu(), setGame(g)
+    + selectNext(), selectPrevious()
+    + getTypeGame() : TypeGame
+    + needsPublish() : bool
+    + publish(out : Scene&)
+  }
+  class "Controller" as Controller {
+    - view_ : View&
+    - factory_ : GameFactory
+    - game_ : Game*
+    - type_ : TypeGame
+    + poll(nowMs)
+    + showMenu()
+    - newGame(type, nowMs)
+    - stopCurrent()
+  }
+  class "ArcadeM4" as ArcadeM4 {
+    - view_ : View
+    - controller_ : Controller
+    - scene_ : Scene
+    + init() : bool
+    + step(nowMs)
+    - publish()
+  }
+}
+
+package "Affichage — Cortex-M7" #E8F6F3 {
+  class "Renderer" as Renderer {
+    + render(s : const Scene&, c : Canvas&)
+    + renderWaiting(c : Canvas&)
+    - renderMenu(s, c), renderGame(s, c)
+    - paintMaze(s, c, x0, y0) {static}
+  }
+  class "ArcadeM7" as ArcadeM7 {
+    - renderer_ : Renderer
+    - scene_ : Scene
+    - lastVersion_ : uint32
+    + init() : bool
+    + step(nowMs)
+    + receive() : bool
+    - draw(waiting)
+  }
+}
+
+package "Échange entre les deux cœurs (SRAM4 + HSEM)" #FFF9DB {
+  class "Scene" as Scene <<struct>> {
+    + menu, selected, state : uint8
+    + width, height : int16
+    + score, lives : int32
+    + background : uint32
+    + spriteCount, hasMaze : uint8
+    + sprites : SceneSprite[40]
+    + maze : char[21][19]
+  }
+  class "SceneSprite" as SceneSprite <<struct>> {
+    + x, y : int16
+    + image : uint8
+  }
+  class "SharedScene" as SharedScene <<struct>> {
+    + version : uint32
+    + scene : Scene
+  }
+  class "ipc" as ipc <<namespace>> {
+    + init()
+    + lock(), unlock()
+    + shared() : SharedScene&
+  }
+}
+
+package "Pong" #FFF4E6 {
+  class "Pong" as Pong {
+    - ball_ : Entity
+    - paddle_ : Sprite
+    - speedX_, speedY_ : int
+    + moveLeft(), moveRight()
+    # tick(), resetRound()
+  }
+}
+
+package "Space Invaders" #FBEFF2 {
+  class "Spaceinvaders" as Spaceinvaders {
+    - sprite_ : Sprite
+    - enemies_ : Invaders
+    - pool_ : Pool<Bullet, 16>
+    - bullets_ : FixedList<Bullet, 16>
+    + moveLeft(), moveRight(), action()
+    + enemiesMoved()
+    # tick(), onStep(nowMs), resetRound()
+    - launchBullet(x, y, speed)
+    - collisions()
+  }
+  class "Invaders" as Invaders {
+    - step_ : int
+    - maxPositionX_ : int
+    # period() : int
+    # move()
+  }
+  class "Bullet" as Bullet {
+    - speed_ : int
+    - maxPositionY_ : int
+    + getSpeed() : int
+    + move(dx, dy)
+  }
+}
+
+package "Pacman" #F0EEFA {
+  class "PacmanGame" as PacmanGame {
+    - maze_ : Maze
+    - pacman_ : Pacman
+    - enemies_ : Ghosts
+    + moveLeft(), moveRight(), moveUp(), moveDown()
+    + enemiesMoved()
+    # tick(), onStep(nowMs), resetRound()
+    - hitByGhost() : bool
+  }
+  class "Maze" as Maze {
+    + TILE = 20, STEP = 4
+    - grid_ : char[21][19]
+    - pellets_ : int
+    + isWall(c, r), hasPellet(c, r)
+    + canEnter(c, r, dx, dy) : bool
+    + eat(c, r) : bool
+    + pelletsLeft() : int
+    + copyGrid(out)
+  }
+  class "Pacman" as Pacman {
+    - wantX_, wantY_ : int
+    + moveLeft(), moveRight(), moveUp(), moveDown()
+    + step(maze)
+    + reset()
+  }
+  class "Ghost" as Ghost {
+    + step(maze)
+    - chooseDirection(maze)
+  }
+  class "Ghosts" as Ghosts {
+    - maze_ : const Maze&
+    # move()
+    + reset()
+  }
+}
+
+package "Plateforme (carte / PC)" #F2F2F2 {
+  class "Canvas" as Canvas {
+    - pixels_ : uint32*
+    + clear(), fillRect(), fillCircle()
+    + drawImage(img, x, y)
+    + drawText(font, x, y, texte)
+  }
+  class "Image" as Image <<struct>> {
+    + width, height : uint16
+    + pixels : const uint32*
+  }
+  class "platform" as platform <<namespace>> {
+    + millis() : uint32
+    + inputRead() : InputState
+    + displayBeginFrame(), displayEndFrame()
+  }
+}
+
+Observable <|-- Entity
+Observable <|-- Game
+Observable <|-- Maze
+Observer <|.. View
+Observable o-- "0..2" Observer : observers
+Entity <|-- Sprite
+Entity <|-- GridEntity
+Entity <|-- Bullet
+GridEntity <|-- Pacman
+GridEntity <|-- Ghost
+Game <|-- Pong
+Game <|-- Spaceinvaders
+Game <|-- PacmanGame
+Enemies_T__N_ <|-- Invaders : T = Entity, N = 10
+Enemies_T__N_ <|-- Ghosts : T = Ghost, N = 4
+Enemies_T__N_ --> "1" Game : game_
+Game --> "1" GameState : state_
+Game o-- "*" Observable : subjects_
+Pong *-- "1" Entity : ball_
+Pong *-- "1" Sprite : paddle_
+Spaceinvaders *-- "1" Sprite : sprite_
+Spaceinvaders *-- "1" Invaders : enemies_
+Spaceinvaders *-- "0..16" Bullet : bullets_ (Pool)
+Invaders *-- "10" Entity : envahisseurs
+PacmanGame *-- "1" Maze : maze_
+PacmanGame *-- "1" Pacman : pacman_
+PacmanGame *-- "1" Ghosts : enemies_
+Ghosts *-- "4" Ghost : fantômes
+Ghosts --> "1" Maze : maze_
+ArcadeM4 *-- "1" View : view_
+ArcadeM4 *-- "1" Controller : controller_
+ArcadeM4 *-- "1" Scene : scene_
+ArcadeM7 *-- "1" Renderer : renderer_
+ArcadeM7 *-- "1" Scene : scene_ (copie)
+SharedScene *-- "1" Scene : scene
+Scene *-- "0..40" SceneSprite : sprites
+View ..> Scene : «remplit»
+Renderer ..> Scene : «dessine»
+ipc --> "1" SharedScene
+ArcadeM4 ..> ipc
+ArcadeM7 ..> ipc
+View --> "0..1" Maze : decor_
+Controller --> "1" View : view_
+Controller *-- "1" GameFactory : factory_
+Controller --> "0..1" Game : game_
+GameFactory ..> TypeGame
+GameFactory ..> Pong : «create»
+GameFactory ..> Spaceinvaders : «create»
+GameFactory ..> PacmanGame : «create»
+View --> "0..1" Game : current_
+View o-- "*" Entity : table_
+Renderer ..> Canvas
+Entity --> "1" Image : image_
+Controller ..> platform
+ArcadeM4 ..> platform
+ArcadeM7 ..> platform
+Spaceinvaders ..> Pool_T__N_
+Game ..> FixedList_T__N_
+@enduml
