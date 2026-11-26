@@ -73,7 +73,7 @@
 {\large Pong, Space Invaders et Pacman en C++ sur STM32H747I-DISCO\\
 version de base, version multicœur, version FreeRTOS\par}
 \vfill
-{\large Gauthier Cazals\par}
+{\large Gauthier Cazals \quad Dorian Buet \quad Willem Chapron\par}
 \vspace{0.3cm}
 {\large Novembre 2026\par}
 \vspace{0.3cm}
@@ -131,28 +131,28 @@ est un appel, une flèche pointillée un retour. Les cadres \textsf{loop} (boucl
 (condition) regroupent des messages.
 
 % =====================================================================
-\section{Ma démarche : c'est moi qui pilote, l'IA est un outil}
+\section{Notre démarche : c'est nous qui pilotons, l'IA est un outil}
 
-J'ai utilisé une IA (Claude) comme assistant de programmation, de la même façon qu'on utilise
-un compilateur ou une documentation : elle exécute, mais les décisions restent les miennes.
+Nous avons utilisé une IA (Claude) comme assistant de programmation, de la même façon qu'on utilise
+un compilateur ou une documentation : elle exécute, mais les décisions restent les nôtres.
 
 \begin{itemize}
-  \item \textbf{Les objectifs et les choix viennent de moi} : porter mon projet Java sur la carte,
+  \item \textbf{Les objectifs et les choix viennent de nous} : porter notre projet Java sur la carte,
         faire trois architectures différentes (de base, multicœur, FreeRTOS), puis comparer leur
-        charge CPU. Chaque étape a commencé par une demande précise de ma part.
-  \item \textbf{Je vérifie tout ce qui est produit} : je compile chaque version et je lance les tests
-        sur mon ordinateur, un Mac à processeur ARM (puce Apple M2), avec le compilateur
-        \cc{arm-none-eabi-gcc} installé par Homebrew. Quand quelque chose ne marchait pas (compilateur ARM absent, tests bloqués
-        sur macOS), c'est moi qui l'ai constaté, qui l'ai signalé et qui ai validé la correction.
-  \item \textbf{Je comprends ce que je rends} : pour chaque partie (classes, traduction des
-        \emph{listeners} Java, threads, tâches FreeRTOS, mémoire partagée), j'ai demandé des
-        explications jusqu'à pouvoir les expliquer moi-même.
-  \item \textbf{Je garde la main sur le résultat} : c'est moi qui ai organisé le projet final,
-        choisi ce qui y figure, et qui le publie sur GitHub.
+        charge CPU. Chaque étape a commencé par une demande précise de notre part.
+  \item \textbf{Nous vérifions tout ce qui est produit} : chaque version est compilée et testée
+        sur un Mac à processeur ARM (puce Apple M2), avec le compilateur \cc{arm-none-eabi-gcc}
+        installé par Homebrew. Quand quelque chose ne marchait pas (compilateur ARM absent, tests
+        bloqués sur macOS), c'est nous qui l'avons constaté, signalé, et qui avons validé la correction.
+  \item \textbf{Nous comprenons ce que nous rendons} : pour chaque partie (classes, traduction des
+        \emph{listeners} Java, threads, tâches FreeRTOS, mémoire partagée), nous avons demandé des
+        explications jusqu'à pouvoir les expliquer nous-mêmes.
+  \item \textbf{Nous gardons la main sur le résultat} : c'est nous qui avons organisé le projet final,
+        choisi ce qui y figure, et qui le publions sur GitHub.
 \end{itemize}
 
-L'IA m'a fait gagner du temps sur l'écriture du code et de la documentation ; la conception,
-les choix d'architecture, les vérifications et la responsabilité du projet restent les miens.
+L'IA nous a fait gagner du temps sur l'écriture du code et de la documentation ; la conception,
+les choix d'architecture, les vérifications et la responsabilité du projet restent les nôtres.
 
 % =====================================================================
 \section{Pourquoi trois architectures ?}
@@ -750,6 +750,6 @@ réel --- sans réécrire les jeux.
 
 Le code source complet (trois versions, \cc{Makefile}, tests et fichiers \cc{.hex} prêts à flasher)
 est disponible sur GitHub : \url{\depot}.
-Les trois firmwares ont été compilés sur mon Mac (processeur ARM, puce Apple M2).
+Les trois firmwares ont été compilés sur un Mac à processeur ARM (puce Apple M2).
 
 \end{document}

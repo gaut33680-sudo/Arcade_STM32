@@ -1,5 +1,7 @@
 # Arcade STM32 : Pong, Space Invaders, Pacman sur STM32H747I-DISCO
 
+**Auteurs :** Gauthier Cazals, Dorian Buet, Willem Chapron — Master 1 ISE, cours « L'approche objet ».
+
 Portage C++ des jeux Java du cours « L'approche objet » sur la carte STM32H747I-DISCO, en **trois versions** :
 les mêmes jeux et le même menu, mais trois façons différentes de les faire tourner.
 
