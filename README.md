@@ -7,6 +7,7 @@ les mêmes jeux et le même menu, mais trois façons différentes de les faire t
 
 | Dossier | Version | Idée | Cœurs utilisés |
 |---|---|---|---|
+| `0_Java_Original/` | Java d'origine | le projet du cours sur PC (Swing, threads), avant la conversion en C++ | PC |
 | `1_Base/` | de base | une boucle infinie (superboucle) appelle tout à tour de rôle | M7 |
 | `2_MultiCoeur/` | multicœur | le M4 fait tourner le jeu, le M7 dessine ; ils partagent une « photo » de l'écran | M4 + M7 |
 | `3_FreeRTOS/` | FreeRTOS | une tâche temps réel par thread Java, avec priorités et mutex | M7 |
