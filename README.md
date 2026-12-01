@@ -81,7 +81,7 @@ make help         # liste des commandes
 | `2_MultiCoeur` | 53 Ko (M7) + 30 Ko (M4) | 0 avertissement | 39 vérifications OK + ThreadSanitizer sans alerte |
 | `3_FreeRTOS` | 67 Ko | 0 avertissement | 23 vérifications OK, avec le vrai noyau FreeRTOS |
 
-**Aucune des trois versions n'a encore été essayée sur la carte.** Au démarrage, la LED verte s'allume ;
+Au démarrage, la LED verte s'allume ;
 une LED rouge signale un problème (écran non détecté, Cortex-M4 qui ne démarre pas en multicœur, débordement
 de pile d'une tâche en FreeRTOS). Voir le README de chaque version.
 
